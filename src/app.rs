@@ -405,7 +405,11 @@ impl App {
                 } else if self.plan.is_none() {
                     self.check(ctx, false);
                 } else {
-                    self.run(ctx, false, None);
+                    let repair = self
+                        .plan
+                        .as_ref()
+                        .is_some_and(|p| p.repairable && p.current());
+                    self.run(ctx, false, repair.then(|| "gameinfo".into()));
                 }
             }
             Action::Update(id) => self.run(ctx, false, Some(id)),

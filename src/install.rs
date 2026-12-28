@@ -15,6 +15,7 @@ use std::{
 mod slots;
 
 const STATE_VERSION: u32 = 6;
+pub const CHANGED: &str = "Configs were changed outside CompLock.";
 
 #[derive(Serialize, Deserialize, Default, Debug)]
 #[serde(default)]
@@ -154,6 +155,7 @@ fn mods_txt(r: &Resolved, code: &str, layout: &slots::Layout, include_settings: 
 pub enum Row {
     Installed,
     Update,
+    Changed,
 }
 
 #[derive(Default)]
@@ -161,6 +163,8 @@ pub struct Plan {
     pub rows: BTreeMap<String, Row>,
     pub installed: bool,
     pub pending: bool,
+    pub changed: bool,
+    pub repairable: bool,
     pub bytes: u64,
     pub changes: Vec<Change>,
     pub preserved: Vec<String>,
@@ -348,12 +352,19 @@ pub fn plan(
     let current = fs::read_to_string(&gi)?;
 
     let lower = current.to_ascii_lowercase();
-    let external = lower.contains("// grimoire-perf")
-        || lower.contains("// dmm-perf")
-        || st
-            .gameinfo
-            .as_ref()
-            .is_some_and(|last| !last.applied.matches(&Stamp::bytes(current.as_bytes())));
+    let foreign = lower.contains("// grimoire-perf") || lower.contains("// dmm-perf");
+    let edited = st
+        .gameinfo
+        .as_ref()
+        .is_some_and(|last| !last.applied.matches(&Stamp::bytes(current.as_bytes())))
+        && !config::gameinfo(&pack.gameinfo, &r, &current).is_ok_and(|want| want == current);
+    let repair = edited && !foreign && only == Some("gameinfo");
+    let external = foreign || (edited && !repair);
+    plan.changed = plan.installed && external;
+    plan.repairable = plan.changed && !foreign;
+    if plan.changed {
+        plan.rows.insert("gameinfo".into(), Row::Changed);
+    }
     let active = if selected("gameinfo") && !external {
         let want = config::gameinfo(&pack.gameinfo, &r, &current)?;
         if current == want {
@@ -404,7 +415,8 @@ pub fn plan(
         st.pack = code;
         st.video = Some(s.video);
     }
-    if only.is_none() || relocated {
+    let idle = plan.changed && !plan.pending && plan.changes.is_empty();
+    if (only.is_none() && !idle) || relocated || repair {
         let mods = dir.join("mods.txt");
         let before = plan.observe(&mods)?;
         if before.is_none() || before == st.mods {
