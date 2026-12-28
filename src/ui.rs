@@ -407,7 +407,7 @@ impl Canvas<'_> {
         y += 23.;
         let mut floor = y;
         let mut tw = right - x;
-        let repairable = view.plan.is_some_and(|p| p.repairable);
+        let repairable = view.plan.is_some_and(|p| p.repairs.contains(&item.id));
         match view.plan.and_then(|p| p.rows.get(&item.id)) {
             Some(state) if *state == Row::Installed || (*state == Row::Changed && !repairable) => {
                 let (label, color) = if *state == Row::Installed {
@@ -630,7 +630,7 @@ fn status(app: &App) -> (String, Color, &'static str, bool) {
     if p.changed {
         let (label, can) = if !p.current() {
             ("Apply", true)
-        } else if p.repairable {
+        } else if !p.repairs.is_empty() {
             ("Repair", true)
         } else {
             ("Installed", false)

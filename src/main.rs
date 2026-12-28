@@ -122,8 +122,8 @@ fn cli(args: &[String]) -> Result<()> {
     );
     if plan.changed {
         eprintln!("{}", install::CHANGED);
-        if plan.repairable {
-            eprintln!("Run --update GAME_FOLDER gameinfo to repair them.");
+        for row in &plan.repairs {
+            eprintln!("Run --update GAME_FOLDER {row} to repair {row}.");
         }
     }
     for change in &plan.changes {
